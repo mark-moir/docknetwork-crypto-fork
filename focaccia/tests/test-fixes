@@ -1,0 +1,21 @@
+c) Test Coverage Improvements
+
+2. Add a tamper test for message_generator
+
+This is a setup-level field that directly affects the proof equations. A tamper test would confirm the setup is properly validated:
+let tampered_msg_gen = WrapVeG1::from(G1Projective::GENERATOR * Scalar::from(2u16));
+// Tamper in setup_args, re-run setup, then verify should fail
+
+3. Add a tamper test for the equality proof
+
+In the matching/mismatched graph tests, the equality edge between BBS+ and VE is critical. If the equality proof itself can be tampered (e.g., the left or right value in the equality), there should be a test confirming this is caught.
+
+5. Add a "clean verify" test for the mismatched case
+
+test_verifiable_encryption_rejects_mismatched_commitment tests commit-level mismatch but not proof-level tampering. A test where you prove with one commitment set and verify with another (at the proof wrapper level, not the commit args level) would add coverage.
+
+6. Consider edge-case tests
+
+- Empty disclosed messages vs. partial disclosure in the BBS+ portion
+- Different claim indices — the tests all use claim 0; what happens with claim > 0?
+- Context/nonce binding — tests where context is set and then tampered to verify the transcript binding works

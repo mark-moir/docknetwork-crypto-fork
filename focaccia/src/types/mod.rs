@@ -3,6 +3,10 @@ pub use api_types::*;
 pub mod error;
 pub use error::*;
 
+// Verifiable encryption wrapper types for blstrs_plus primitives.
+pub mod wrappers_verifiable_encryption;
+pub use wrappers_verifiable_encryption::*;
+
 // Re-export serde-based wrapper types organized by external dependency/curve.
 pub mod wrappers_bls12_381;
 pub mod wrappers_tom256;
