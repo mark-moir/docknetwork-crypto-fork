@@ -1,5 +1,4 @@
 use ark_bls12_381::{Bls12_381, Fr as BlsFr, G1Affine as BlsG1Affine};
-use ark_serialize::{CanonicalDeserialize, CanonicalSerialize};
 use ark_std::{
     collections::{BTreeMap, BTreeSet},
     fmt::Debug,
@@ -28,28 +27,30 @@ use proof_system::{
 };
 use rand_chacha::ChaChaRng;
 use rand_core::OsRng;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 use crate::{
-    impl_api_roundtrip_ark, implementations::equalities::extraction_traits::ExtractCommitmentKey,
+    impl_api_roundtrip_json,
+    implementations::equalities::extraction_traits::ExtractCommitmentKey,
     interfaces::SpecificComposableCommittedComponent,
-    types::api_types::*,
+    types::{api_types::*, WrapBlsFr, WrapBlsG1Affine},
     CCCError, CCCResult, ComposableCommittedComponent, ValueAndRandomness,
 };
 
-#[derive(Clone, CanonicalDeserialize, CanonicalSerialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct BbsSdDncpsCommonSetupArgs {
     pub message_count: u32,
     pub seed: [u8; 32],
 }
-impl_api_roundtrip_ark!(BbsSdDncpsCommonSetupArgs => ApiCommonSetupArgs);
+impl_api_roundtrip_json!(BbsSdDncpsCommonSetupArgs => ApiCommonSetupArgs);
 
-#[derive(Clone, CanonicalDeserialize, CanonicalSerialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct BbsSdDncpsCommonSetup {
     pub bls_sig_params: SignatureParamsG1<Bls12_381>,
     pub comm_key: PedersenCommitmentKey<BlsG1Affine>,
 }
-impl_api_roundtrip_ark!(BbsSdDncpsCommonSetup => ApiCommonSetup);
+impl_api_roundtrip_json!(BbsSdDncpsCommonSetup => ApiCommonSetup);
 
 impl ExtractCommitmentKey<PedersenCommitmentKey<BlsG1Affine>> for BbsSdDncpsCommonSetup {
     fn extract_commitment_key(&self) -> PedersenCommitmentKey<BlsG1Affine> {
@@ -57,12 +58,12 @@ impl ExtractCommitmentKey<PedersenCommitmentKey<BlsG1Affine>> for BbsSdDncpsComm
     }
 }
 
-#[derive(Clone, CanonicalDeserialize, CanonicalSerialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct BbsSdDncpsCommitArgs {
-    pub messages: Vec<BlsFr>,
+    pub messages: Vec<WrapBlsFr>,
     pub idxs_to_commit: Vec<usize>,
 }
-impl_api_roundtrip_ark!(BbsSdDncpsCommitArgs => ApiCommitArgs);
+impl_api_roundtrip_json!(BbsSdDncpsCommitArgs => ApiCommitArgs);
 
 impl BbsSdDncpsCommitArgs {
     pub fn validate(&self) -> CCCResult<()> {
@@ -84,40 +85,40 @@ impl BbsSdDncpsCommitArgs {
     }
 }
 
-pub type ValueAndRandomnessBls = ValueAndRandomness<BlsFr, BlsFr>;
+pub type ValueAndRandomnessBls = ValueAndRandomness<WrapBlsFr, WrapBlsFr>;
 
-#[derive(Clone, CanonicalDeserialize, CanonicalSerialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct BbsSdDncpsProveArgs {
     pub sig_bls: SignatureG1<Bls12_381>,
-    pub messages: Vec<BlsFr>,
+    pub messages: Vec<WrapBlsFr>,
     /// Map of message indexes and values to disclose
-    pub disclosed_messages: BTreeMap<usize, BlsFr>,
+    pub disclosed_messages: BTreeMap<usize, WrapBlsFr>,
     pub context: Option<Vec<u8>>,
     pub nonce: Option<Vec<u8>>,
 }
-impl_api_roundtrip_ark!(BbsSdDncpsProveArgs => ApiProveArgs);
+impl_api_roundtrip_json!(BbsSdDncpsProveArgs => ApiProveArgs);
 
-#[derive(Clone, CanonicalDeserialize, CanonicalSerialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct BbsSdDncpsVerifyArgs {
     pub bls_public_key: PublicKeyG2<Bls12_381>,
     /// Map of message indexes and values the prover disclosed
-    pub disclosed_messages: BTreeMap<usize, BlsFr>,
+    pub disclosed_messages: BTreeMap<usize, WrapBlsFr>,
     pub context: Option<Vec<u8>>,
     pub nonce: Option<Vec<u8>>,
 }
-impl_api_roundtrip_ark!(BbsSdDncpsVerifyArgs => ApiVerifyArgs);
+impl_api_roundtrip_json!(BbsSdDncpsVerifyArgs => ApiVerifyArgs);
 
 pub type BbsSdDncpsProof = Proof<Bls12_381>;
-impl_api_roundtrip_ark!(BbsSdDncpsProof => ApiComponentProof);
+impl_api_roundtrip_json!(BbsSdDncpsProof => ApiComponentProof);
 
 pub fn commit_to_value_on_bls(
     comm_key_bls: &PedersenCommitmentKey<BlsG1Affine>,
     m: &BlsFr,
-) -> (BlsFr, BlsG1Affine) {
+) -> (BlsFr, WrapBlsG1Affine) {
     let mut rng = OsRng;
     let r = BlsFr::rand(&mut rng);
     let c = comm_key_bls.commit(m, &r);
-    (r, c)
+    (r, WrapBlsG1Affine::from_affine(&c))
 }
 
 impl BbsSdDncps {
@@ -128,13 +129,13 @@ impl BbsSdDncps {
     }
 }
 
-#[derive(Clone, Debug, CanonicalDeserialize, CanonicalSerialize, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct BbsSdDncpsCommitmentHandle(pub usize);
-impl_api_roundtrip_ark!(BbsSdDncpsCommitmentHandle => ApiCommitmentHandle);
+impl_api_roundtrip_json!(BbsSdDncpsCommitmentHandle => ApiCommitmentHandle);
 
-#[derive(Clone, Debug, CanonicalDeserialize, CanonicalSerialize, PartialEq, Eq)]
-pub struct BbsSdDncpsCommitment(pub BlsG1Affine);
-impl_api_roundtrip_ark!(BbsSdDncpsCommitment => ApiCommitment);
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct BbsSdDncpsCommitment(pub WrapBlsG1Affine);
+impl_api_roundtrip_json!(BbsSdDncpsCommitment => ApiCommitment);
 
 pub struct BbsSdDncps;
 
@@ -187,8 +188,8 @@ where
 }
 
 impl SpecificComposableCommittedComponent for BbsSdDncps {
-    type ValueType = BlsFr;
-    type RandomnessType = BlsFr;
+    type ValueType = WrapBlsFr;
+    type RandomnessType = WrapBlsFr;
     type CommitmentType = BbsSdDncpsCommitment;
     type CommonSetupArgs = BbsSdDncpsCommonSetupArgs;
     type CommonSetup = BbsSdDncpsCommonSetup;
@@ -215,10 +216,16 @@ impl SpecificComposableCommittedComponent for BbsSdDncps {
         let mut commitments = HashMap::new();
 
         for attr_idx in args.idxs_to_commit.clone() {
-            let value = args.messages[attr_idx];
-            let (randomness, cmtmt) = commit_to_value_on_bls(&setup.comm_key, &value);
+            let value_native = args.messages[attr_idx].to_fr();
+            let (randomness, cmtmt) = commit_to_value_on_bls(&setup.comm_key, &value_native);
             let handle = BbsSdDncpsCommitmentHandle(attr_idx);
-            values.insert(handle.clone(), ValueAndRandomness { value, randomness });
+            values.insert(
+                handle.clone(),
+                ValueAndRandomness {
+                    value: args.messages[attr_idx],
+                    randomness: WrapBlsFr::from_fr(&randomness),
+                },
+            );
             commitments.insert(handle, BbsSdDncpsCommitment(cmtmt));
         }
 
@@ -252,7 +259,7 @@ impl SpecificComposableCommittedComponent for BbsSdDncps {
             .map(|handle| {
                 commitments_map
                     .get(handle)
-                    .map(|c| (handle.0, c.0))
+                    .map(|c| (handle.0, c.0.to_affine()))
                     .ok_or_else(|| {
                         CCCError::General(format!(
                             "missing commitment for attribute index {}",
@@ -262,21 +269,27 @@ impl SpecificComposableCommittedComponent for BbsSdDncps {
             })
             .collect::<CCCResult<Vec<_>>>()?;
 
+        let disclosed_messages_native: BTreeMap<_, _> = args
+            .disclosed_messages
+            .iter()
+            .map(|(k, v)| (*k, v.to_fr()))
+            .collect();
         let (statements, meta_statements) = build_statements_and_equalities_for_committed_attrs(
             &setup.bls_sig_params,
             None,
             &cmtmt_key_bases,
             committed_attrs,
-            &args.disclosed_messages,
+            &disclosed_messages_native,
         )?;
 
-        let undisclosed_messages = args
+        let undisclosed_messages: BTreeMap<_, _> = args
             .messages
             .iter()
             .copied()
             .enumerate()
             .filter(|(idx, _)| !args.disclosed_messages.contains_key(idx))
-            .collect::<BTreeMap<_, _>>();
+            .map(|(idx, v)| (idx, v.to_fr()))
+            .collect();
         let sig_witness =
             PoKSignatureBBSG1Wit::new_as_witness(args.sig_bls.clone(), undisclosed_messages);
         witnesses.add(sig_witness);
@@ -291,7 +304,10 @@ impl SpecificComposableCommittedComponent for BbsSdDncps {
                     ))
                 })?
                 .clone();
-            witnesses.add(Witness::PedersenCommitment(vec![value, randomness]));
+            witnesses.add(Witness::PedersenCommitment(vec![
+                value.to_fr(),
+                randomness.to_fr(),
+            ]));
         }
 
         let proof_spec = ProofSpec::new(
@@ -330,6 +346,11 @@ impl SpecificComposableCommittedComponent for BbsSdDncps {
         let mut handles: Vec<_> = commitments_map.keys().cloned().collect();
         handles.sort_by_key(|h| h.0);
 
+        let disclosed_messages_native: BTreeMap<_, _> = args
+            .disclosed_messages
+            .iter()
+            .map(|(k, v)| (*k, v.to_fr()))
+            .collect();
         let (statements, meta_statements) = build_statements_and_equalities_for_committed_attrs(
             &setup.bls_sig_params,
             Some(&args.bls_public_key),
@@ -339,7 +360,7 @@ impl SpecificComposableCommittedComponent for BbsSdDncps {
                 .map(|handle| {
                     commitments_map
                         .get(handle)
-                        .map(|c| (handle.0, c.0))
+                        .map(|c| (handle.0, c.0.to_affine()))
                         .ok_or_else(|| {
                             CCCError::General(format!(
                                 "missing commitment for attribute index {}",
@@ -348,7 +369,7 @@ impl SpecificComposableCommittedComponent for BbsSdDncps {
                         })
                 })
                 .collect::<CCCResult<Vec<_>>>()?,
-            &args.disclosed_messages,
+            &disclosed_messages_native,
         )?;
 
         let verifier_proof_spec = ProofSpec::new(

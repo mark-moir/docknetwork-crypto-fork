@@ -4,6 +4,7 @@ use focaccia::{
     bbs_sd_dncps::*,
     equal_committed_values_tom256_bls12381::*,
     pok_ecdsa_sig_verifies_against_committed_pk::{ESVCPKCommitmentHandle::*, *},
+    types::{WrapBlsFr, WrapEcdsaSig, WrapSecpAffine, WrapSecpFr as SecpFrWrapper},
     utils::test_support::{
         bbs_sd_dncps_setup_key_and_sig, ecdsa_setup_key_and_sig, esvcpk_common_setup_args,
         seed_from_str,
@@ -43,9 +44,9 @@ fn test_device_binding_with_proof_system() {
         &tom_values,
         &tom_commitments,
         &ESVCPKProverArgs {
-            sig,
-            ecdsa_challenge,
-            pk,
+            sig: WrapEcdsaSig::from_signature(&sig),
+            ecdsa_challenge: SecpFrWrapper::from_fr(&ecdsa_challenge),
+            pk: WrapSecpAffine::from_affine(&pk),
         },
     )
     .expect("test setup should prove successfully");
@@ -57,7 +58,9 @@ fn test_device_binding_with_proof_system() {
     EcdsaSignCommittedPublicKey::verify(
         &tom_setup,
         &tom_commitments,
-        &ESVCPKVerifyArgs { ecdsa_challenge },
+        &ESVCPKVerifyArgs {
+            ecdsa_challenge: SecpFrWrapper::from_fr(&ecdsa_challenge),
+        },
         &esvcpk_proof,
     )
     .expect("test setup should verify successfully");
@@ -90,10 +93,11 @@ fn test_device_binding_with_proof_system() {
     // CBls: commit to PK x and y components on Bls12-381 curve
     // -----------------------------------------------------------------
 
+    let messages_wrapped: Vec<WrapBlsFr> = messages.iter().map(|m| WrapBlsFr::from_fr(m)).collect();
     let (bbs_values, bbs_commitments) = BbsSdDncps::commit(
         &bbs_sd_dncps_common_setup,
         &BbsSdDncpsCommitArgs {
-            messages: messages.clone(),
+            messages: messages_wrapped.clone(),
             idxs_to_commit: vec![BBS_SD_DNCPS_ECDSA_PK_X_IDX, BBS_SD_DNCPS_ECDSA_PK_Y_IDX],
         },
     )
@@ -113,7 +117,7 @@ fn test_device_binding_with_proof_system() {
         &bbs_commitments,
         &BbsSdDncpsProveArgs {
             sig_bls,
-            messages,
+            messages: messages_wrapped,
             disclosed_messages: BTreeMap::new(),
             context: context.clone(),
             nonce: nonce.clone(),

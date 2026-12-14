@@ -11,7 +11,6 @@ use crate::{
     ApiComponentProof, ApiEqualityProof, ApiProveArgs, ApiValueAndRandomness, ApiVerifyArgs,
     CCCResult, SpecificEqualityOfCommittedValues, ValueAndRandomness,
 };
-use ark_serialize::{CanonicalDeserialize, CanonicalSerialize};
 use std::{collections::HashMap, hash::Hash, sync::Arc};
 
 /// Graph of composable committed components plus equality edges.
@@ -32,6 +31,7 @@ pub struct CCCGraph {
 /// thread-safe form suitable for registries and plugin systems.
 
 #[derive(Clone)]
+#[allow(clippy::type_complexity)]
 pub struct ComposableCommittedComponent {
     pub metadata: ComponentMetadata,
     pub common_setup_api:
@@ -75,18 +75,10 @@ impl ComposableCommittedComponent {
     ) -> Self
     where
         SpecificComponent: SpecificComposableCommittedComponent + Send + Sync + 'static,
-        SpecificComponent::ValueType:
-            Clone + CanonicalDeserialize + CanonicalSerialize + Send + Sync + 'static,
-        SpecificComponent::RandomnessType:
-            Clone + CanonicalDeserialize + CanonicalSerialize + Send + Sync + 'static,
-        SpecificComponent::CommitmentType: FromApi<ApiCommitment>
-            + ToApi<ApiCommitment>
-            + CanonicalDeserialize
-            + CanonicalSerialize
-            + Clone
-            + Send
-            + Sync
-            + 'static,
+        SpecificComponent::ValueType: Clone + Send + Sync + 'static,
+        SpecificComponent::RandomnessType: Clone + Send + Sync + 'static,
+        SpecificComponent::CommitmentType:
+            FromApi<ApiCommitment> + ToApi<ApiCommitment> + Clone + Send + Sync + 'static,
         ValueAndRandomness<SpecificComponent::ValueType, SpecificComponent::RandomnessType>:
             ToApi<ApiValueAndRandomness>,
         ValueAndRandomness<SpecificComponent::ValueType, SpecificComponent::RandomnessType>:
@@ -243,6 +235,7 @@ impl ComposableCommittedComponent {
 /// API representations and convert them to the concrete backend types before
 /// delegating to the underlying implementation.
 #[derive(Clone)]
+#[allow(clippy::type_complexity)]
 pub struct EqualityOfCommittedValues {
     pub description: &'static str,
     pub prove_api: Arc<
@@ -278,27 +271,16 @@ impl EqualityOfCommittedValues {
         N2: SpecificComposableCommittedComponent + Send + Sync + 'static,
         N2::CommonSetup: FromApi<ApiCommonSetup>,
         Eq: SpecificEqualityOfCommittedValues<N1, N2> + Send + Sync + 'static,
-        N1::ValueType: Clone + CanonicalDeserialize + CanonicalSerialize + Send + Sync + 'static,
-        N1::RandomnessType: Clone + CanonicalDeserialize + CanonicalSerialize + Send + Sync + 'static,
-        N1::CommitmentType: Clone
-            + CanonicalDeserialize
-            + CanonicalSerialize
-            + Send
-            + Sync
-            + ToApi<ApiCommitment>
-            + FromApi<ApiCommitment>
-            + 'static,
-        N2::ValueType: Clone + CanonicalDeserialize + CanonicalSerialize + Send + Sync + 'static,
-        N2::RandomnessType: Clone + CanonicalDeserialize + CanonicalSerialize + Send + Sync + 'static,
-        N2::CommitmentType: Clone
-            + CanonicalDeserialize
-            + CanonicalSerialize
-            + Send
-            + Sync
-            + ToApi<ApiCommitment>
-            + FromApi<ApiCommitment>
-            + 'static,
-        Eq::Proof: Clone + Send + Sync + ToApi<ApiEqualityProof> + FromApi<ApiEqualityProof> + 'static,
+        N1::ValueType: Clone + Send + Sync + 'static,
+        N1::RandomnessType: Clone + Send + Sync + 'static,
+        N1::CommitmentType:
+            Clone + Send + Sync + ToApi<ApiCommitment> + FromApi<ApiCommitment> + 'static,
+        N2::ValueType: Clone + Send + Sync + 'static,
+        N2::RandomnessType: Clone + Send + Sync + 'static,
+        N2::CommitmentType:
+            Clone + Send + Sync + ToApi<ApiCommitment> + FromApi<ApiCommitment> + 'static,
+        Eq::Proof:
+            Clone + Send + Sync + ToApi<ApiEqualityProof> + FromApi<ApiEqualityProof> + 'static,
         ValueAndRandomness<N1::ValueType, N1::RandomnessType>:
             FromApi<ApiValueAndRandomness> + ToApi<ApiValueAndRandomness>,
         ValueAndRandomness<N2::ValueType, N2::RandomnessType>:
@@ -315,10 +297,12 @@ impl EqualityOfCommittedValues {
                 let common_setup_1 = N1::CommonSetup::from_api(common_setup_1_api.clone())?;
                 let common_setup_2 = N2::CommonSetup::from_api(common_setup_2_api.clone())?;
 
-                let var1 =
-                    ValueAndRandomness::<N1::ValueType, N1::RandomnessType>::from_api(var1_api.clone())?;
-                let var2 =
-                    ValueAndRandomness::<N2::ValueType, N2::RandomnessType>::from_api(var2_api.clone())?;
+                let var1 = ValueAndRandomness::<N1::ValueType, N1::RandomnessType>::from_api(
+                    var1_api.clone(),
+                )?;
+                let var2 = ValueAndRandomness::<N2::ValueType, N2::RandomnessType>::from_api(
+                    var2_api.clone(),
+                )?;
                 let commitment1 = N1::CommitmentType::from_api(commitment1_api.clone())?;
                 let commitment2 = N2::CommitmentType::from_api(commitment2_api.clone())?;
                 let proof = Eq::prove(

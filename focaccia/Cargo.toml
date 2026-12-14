@@ -16,9 +16,11 @@ ark-std.workspace = true
 base64 = "0.22"
 bbs_plus = { version = "0.25.0", path = "../bbs_plus" }
 blake2.workspace = true
-bulletproofs_plus_plus = { version = "0.9.0", default-features = false, path = "../bulletproofs_plus_plus" }
-dock_crypto_utils = { version = "0.23.0", default-features = false, path = "../utils" }
+bulletproofs = { version = "4.0.0", package = "bulletproofs-bls" }
+bulletproofs_plus_plus = { version = "0.9.0", default-features = false, features = ["serde"], path = "../bulletproofs_plus_plus" }
+dock_crypto_utils = { version = "0.23.0", path = "../utils" }
 equality_across_groups = { version = "0.2.0", path = "../equality_across_groups" }
+merlin = "3"
 once_cell = "1.17.0"
 proof_system = { version = "0.34.0", path = "../proof_system" }
 kvac = { version = "0.8.0", default-features = false, path = "../kvac" }

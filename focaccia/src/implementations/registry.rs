@@ -1,14 +1,17 @@
 use crate::{
     equality_by_equal_committed_values_bbs_sd_dncps_bbs_sd_dncps,
+    equality_by_equal_committed_values_ecdsa_pub_key_bbs_sd_dncps,
     implementations::{
         components::{
             bbs_sd_dncps::bbs_sd_dncps_component,
             pok_ecdsa_sig_verifies_against_committed_pk::esvcpk_component,
             range_check_bpp::range_check_bpp_component,
         },
-        equalities::equal_committed_values_bls_bls::equality_by_equal_committed_values_bbs_sd_dncps_range,
+        equalities::{
+            equal_committed_values_bls_bls::equality_by_equal_committed_values_bbs_sd_dncps_range,
+        },
     },
-    equality_by_equal_committed_values_ecdsa_pub_key_bbs_sd_dncps, ComposableCommittedComponent, EqualityOfCommittedValues,
+    ComposableCommittedComponent, EqualityOfCommittedValues,
 };
 use schemars::JsonSchema;
 #[derive(
@@ -66,12 +69,13 @@ impl RegisteredEquality {
         match self {
             RegisteredEquality::EqualityBbsSdDncpsRange => {
                 equality_by_equal_committed_values_bbs_sd_dncps_range()
-            },
+            }
             RegisteredEquality::EqualityByEqualCommittedValuesBlsBls => {
                 equality_by_equal_committed_values_bbs_sd_dncps_bbs_sd_dncps()
             }
-            RegisteredEquality::EqualityEcdsaPubKeyAndBbsSdDncMsgPs =>
-                equality_by_equal_committed_values_ecdsa_pub_key_bbs_sd_dncps(),
+            RegisteredEquality::EqualityEcdsaPubKeyAndBbsSdDncMsgPs => {
+                equality_by_equal_committed_values_ecdsa_pub_key_bbs_sd_dncps()
+            }
         }
     }
 

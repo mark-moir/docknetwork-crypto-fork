@@ -40,6 +40,7 @@ use crate::{
 ///     },
 ///     implementations::registry::RegisteredComponent,
 ///     types::api_types::ToApi,
+///     types::{WrapBlsFr, WrapEcdsaSig, WrapSecpAffine, WrapSecpFr as SecpFrWrapper},
 ///     CCCGraphApi,
 /// };
 /// use focaccia::utils::test_support::{
@@ -92,12 +93,13 @@ use crate::{
 /// );
 ///
 /// // Commit args
+/// let messages_wrapped: Vec<WrapBlsFr> = messages.iter().map(|m| WrapBlsFr::from_fr(m)).collect();
 /// let commit_args = HashMap::from([
 ///     (esvcpk_id.clone(), pk.to_api().unwrap()),
 ///     (
 ///         bbs_sd_dncps_id.clone(),
 ///         BbsSdDncpsCommitArgs {
-///             messages: messages.clone(),
+///             messages: messages_wrapped.clone(),
 ///             idxs_to_commit: vec![PK_X_IDX, PK_Y_IDX, RANGE_IDX],
 ///         }
 ///         .to_api()
@@ -105,7 +107,7 @@ use crate::{
 ///     ),
 ///     (
 ///         range_id.clone(),
-///         RangeCheckBppCommitArgs { value: BlsFr::from(55u64) }.to_api().unwrap(),
+///         RangeCheckBppCommitArgs { value: WrapBlsFr::from_fr(&BlsFr::from(55u64)) }.to_api().unwrap(),
 ///     ),
 /// ]);
 ///
@@ -113,13 +115,19 @@ use crate::{
 /// let prove_args = HashMap::from([
 ///     (
 ///         esvcpk_id.clone(),
-///         ESVCPKProverArgs { sig, ecdsa_challenge, pk }.to_api().unwrap(),
+///         ESVCPKProverArgs {
+///             sig: WrapEcdsaSig::from_signature(&sig),
+///             ecdsa_challenge: SecpFrWrapper::from_fr(&ecdsa_challenge),
+///             pk: WrapSecpAffine::from_affine(&pk),
+///         }
+///         .to_api()
+///         .unwrap(),
 ///     ),
 ///     (
 ///         bbs_sd_dncps_id.clone(),
 ///         BbsSdDncpsProveArgs {
 ///             sig_bls: sig_bls.clone(),
-///             messages: messages.clone(),
+///             messages: messages_wrapped.clone(),
 ///             disclosed_messages: std::collections::BTreeMap::new(),
 ///             context: Some(b"ctx-range".to_vec()),
 ///             nonce: Some(b"nonce-range".to_vec()),
@@ -137,7 +145,7 @@ use crate::{
 ///
 /// // Verify args
 /// let verify_args = HashMap::from([
-///     (esvcpk_id.clone(), ESVCPKVerifyArgs { ecdsa_challenge }.to_api().unwrap()),
+///     (esvcpk_id.clone(), ESVCPKVerifyArgs { ecdsa_challenge: SecpFrWrapper::from_fr(&ecdsa_challenge) }.to_api().unwrap()),
 ///     (
 ///         bbs_sd_dncps_id.clone(),
 ///         BbsSdDncpsVerifyArgs {

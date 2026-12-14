@@ -138,7 +138,7 @@ pub fn verify_all_proofs_for_graph(
         let proof = proofs.get(id).ok_or_else(|| {
             CCCError::General(format!("missing proof for component: {}", id.label()))
         })?;
-        let _ = verify_one_proof(component, setup, commitment_for_verifier, args, proof)?;
+        verify_one_proof(component, setup, commitment_for_verifier, args, proof)?;
     }
     Ok(())
 }
