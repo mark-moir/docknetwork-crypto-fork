@@ -22,7 +22,7 @@ use crate::{
 /// ```
 /// use std::collections::HashMap;
 /// use ark_bls12_381::Fr as BlsFr;
-/// use foccacia::{
+/// use focaccia::{
 ///     api::SetupCCCGraph,
 ///     example_graphs::bbs_sd_dncps_with_device_binding::{
 ///         BbsSdDncpsWithDeviceBinding, BbsSdDncpsWithDeviceBindingSetupArgs,

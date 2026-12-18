@@ -1,4 +1,4 @@
-use foccacia::{
+use focaccia::{
     implementations::{
         components::{
             bbs_sd_dncps::BbsSdDncpsCommitmentHandle,

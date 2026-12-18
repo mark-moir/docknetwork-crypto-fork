@@ -1,4 +1,4 @@
-use foccacia::{
+use focaccia::{
     api::CCCGraphApi,
     example_graphs::{
         bbs_sd_dncps_plus_range_check_and_device_binding::{
