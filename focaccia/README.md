@@ -134,8 +134,10 @@ The structure of the `composable_committed_components` crate is summarised as fo
         - `pok_ecdsa_sig_verifies_against_committed_pk.rs`
         - `bbs_sd_dncps.rs`
         - `range_check_bpp.rs`
+        - `verifiable_encryption.rs` ElGamal-based verifiable encryption with zero-knowledge proofs of correct encryption, based on AC2C (anoncreds-v2-rs) implementation
       - `equalities/` implementations of specific equalities that can be used for equality of values in different components
         - `equal_committed_values_bls_bls.rs` equality of values committed on BLS12-381 curve
+        - `equal_committed_values_ark_blstrs_plus.rs` equality of values committed in arkworks and blstrs_plus representations
         - `equal_committed_values_tom256_bls12381.rs` equality of values committed on Tom256 and BLS12-381 curves, respectively
         - `extraction_traits.rs` traits enabling extracting commitments and commitment keys
       - `registry.rs` enables identifying registered component and equality implementations by name
@@ -144,6 +146,7 @@ The structure of the `composable_committed_components` crate is summarised as fo
       - `bbs_sd_dncps_single_component.rs` simple example graph comprising a single component supporting BBS+ signature with selective disclosure
       - `bbs_sd_dncps_with_device_binding.rs` graph with two components, adding verification of an ECDSA signature on a challenge message against a committed public key and equalities proving that the public key is signed into two attributes of the BBS+ signature of the first component
       - `bbs_sd_dncps_plus_range_check_and_device_binding.rs` graph combining the above with a range-check component tied to a selected attribute
+      - `bbs_sd_dncps_plus_verifiable_encryption.rs` graph combining BBS+ selective disclosure with verifiable encryption, linked by an arkworks-to-blstrs_plus equality proof
   - `src/utils/test_support.rs` common utilities for tests
   - `tests/`
       - `api_introspection.rs` tests for graph description/introspection helpers
@@ -151,6 +154,8 @@ The structure of the `composable_committed_components` crate is summarised as fo
       - `graph_based_examples.rs` various positive and negative tests demonstrating construction and use of CCC graphs
       - `graph_operations.rs` tests involving merging and validating graphs
       - `range_check_bpp.rs` simple graph-based test of the range check component
+      - `ark_blstrs_plus_equality.rs` tests for equality between arkworks and blstrs_plus representations using BBS+ SD and Verifiable Encryption components
+      - `ve_integration_tests.rs` integration tests for the verifiable encryption component, including full CCC graph lifecycle, mismatch rejection, decryption, and governance proofs
 
 ## Tour
 
@@ -438,3 +443,15 @@ accessing the commitment key and commitments from those types.
     - `merge_fails_on_component_collision`: merge_disjoint errors on component label collision.
     - `merge_fails_on_equality_spec_collision`: merge_disjoint errors on duplicate equality spec labels.
     - `validate_connected_detects_disconnected_graph`: validate_connected flags disconnected graph; passes after adding an equality to connect the isolated component.
+- [tests/ark_blstrs_plus_equality.rs](./tests/ark_blstrs_plus_equality.rs):
+    - `ark_blstrs_plus_equality_happy_path`: full CCC graph lifecycle with BBS+ SD and VE linked by arkworks-to-blstrs_plus equality (shared value 42); proves and verifies successfully.
+    - `ark_blstrs_plus_equality_different_values_fails`: VE commits a different value (99) than BBS+ (42); equality proof fails verification.
+    - `ark_blstrs_plus_equality_serialization_roundtrip`: equality proof serializes and deserializes via JSON, then verifies with deserialized proof.
+- [tests/ve_integration_tests.rs](./tests/ve_integration_tests.rs):
+    - `test_bbs_sd_dncps_with_verifiable_encryption`: full two-component CCC graph lifecycle (BBS+ SD + VE) via `CCCGraphCreator`; encrypted value matches a signed BBS+ attribute.
+    - `test_verifiable_encryption_isolated`: minimal single-component VE lifecycle via both direct component API and `CCCGraphApi` trait.
+    - `test_verifiable_encryption_rejects_mismatched_commitment`: VE proof generated for one commitment set is rejected when verified against a different commitment set.
+    - `test_bbs_sd_dncps_with_mismatched_encrypted_attribute`: two-component graph with explicit equality edge where VE commits an independent random scalar; equality proof fails (negative test).
+    - `test_bbs_sd_dncps_with_matching_encrypted_attribute`: two-component graph with explicit equality edge where VE encrypted value matches a BBS+ signed attribute; equality proof succeeds, decryption recovers original string, and Chaum-Pedersen governance proof verifies.
+    - `test_verifiable_encryption_decrypt_scalar`: end-to-end decryption test — proves with `allow_message_decryption: true`, recovers scalar via `decrypt_scalar`, verifies `G^recovered_scalar`, creates and verifies Chaum-Pedersen governance proof, and detects tampering at every stage (encryption key, c1, c2, blinder_proof, message_proof, recovered_scalar, gov_result fields).
+    - `test_verifiable_encryption_bounds_check`: verifies VE commit rejects values in the scalar field gap [2^252, q-1] with a clear error message.

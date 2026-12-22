@@ -9,7 +9,7 @@ mod self_contained_tests {
     // for an equlivalent test using utility functions, as well as other tests below it that also use them).
     #[test]
     fn bbs_sd_dncps_disclose_one_integer_self_contained() {
-        use foccacia::types::WrapBlsFr;
+        use focaccia::types::WrapBlsFr;
         use rand_core::OsRng;
         use std::collections::{BTreeMap, HashMap};
 

@@ -1,6 +1,7 @@
 pub mod bbs_sd_dncps;
 pub mod pok_ecdsa_sig_verifies_against_committed_pk;
 pub mod range_check_bpp;
+pub mod verifiable_encryption;
 
 pub use bbs_sd_dncps::{bbs_sd_dncps_component, *};
 pub use pok_ecdsa_sig_verifies_against_committed_pk::*;
@@ -8,6 +9,14 @@ pub use range_check_bpp::{
     RangeCheckBpp, RangeCheckBppCommitArgs, RangeCheckBppCommitment, RangeCheckBppCommitmentHandle,
     RangeCheckBppCommonSetup, RangeCheckBppCommonSetupArgs, RangeCheckBppProof,
     RangeCheckBppProveArgs, RangeCheckBppVerifyArgs,
+};
+pub use verifiable_encryption::{
+    verifiable_encryption_component, ChaumPedersenProof, GovernanceProofResult,
+    VerifiableEncryption, VerifiableEncryptionCommitArgs, VerifiableEncryptionCommitment,
+    VerifiableEncryptionCommitmentHandle, VerifiableEncryptionCommonSetup,
+    VerifiableEncryptionCommonSetupArgs, VerifiableEncryptionProofWrapper,
+    VerifiableEncryptionProveArgs, VerifiableEncryptionVerifyArgs,
+    verify_governance_proof, WrapVeEncryptionKey, WrapVeG1, WrapVeSecretKey,
 };
 
 // Helper macros to generate paired ToApi / FromApi implementations that wrap
@@ -51,7 +60,7 @@ macro_rules! impl_api_roundtrip_json {
 use crate::types::{
     api_types::{ApiValueAndRandomness, FromApi, ToApi},
     from_opaque_ark, from_opaque_json, to_opaque_ark, to_opaque_json, ValueAndRandomness,
-    WrapBlsFr, WrapSecpFr, WrapTom256Fr,
+    WrapBlsFr, WrapSecpFr, WrapTom256Fr, WrapVeScalar,
 };
 use ark_bls12_381::Fr as BlsFr;
 
@@ -105,6 +114,19 @@ impl ToApi<ApiValueAndRandomness> for ValueAndRandomness<WrapSecpFr, WrapSecpFr>
 }
 
 impl FromApi<ApiValueAndRandomness> for ValueAndRandomness<WrapSecpFr, WrapSecpFr> {
+    fn from_api(api: ApiValueAndRandomness) -> crate::error::CCCResult<Self> {
+        from_opaque_json(&api.0)
+    }
+}
+
+// Implement ToApi/FromApi for ValueAndRandomness<WrapVeScalar, WrapVeScalar>
+impl ToApi<ApiValueAndRandomness> for ValueAndRandomness<WrapVeScalar, WrapVeScalar> {
+    fn to_api(self) -> crate::error::CCCResult<ApiValueAndRandomness> {
+        Ok(ApiValueAndRandomness(to_opaque_json(&self)?))
+    }
+}
+
+impl FromApi<ApiValueAndRandomness> for ValueAndRandomness<WrapVeScalar, WrapVeScalar> {
     fn from_api(api: ApiValueAndRandomness) -> crate::error::CCCResult<Self> {
         from_opaque_json(&api.0)
     }
