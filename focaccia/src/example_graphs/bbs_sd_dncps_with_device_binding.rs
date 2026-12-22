@@ -35,6 +35,7 @@ use crate::{
 ///     },
 ///     implementations::registry::RegisteredComponent,
 ///     types::api_types::ToApi,
+///     types::{WrapBlsFr, WrapEcdsaSig, WrapSecpAffine, WrapSecpFr as SecpFrWrapper},
 ///     utils::test_support::{
 ///         bbs_sd_dncps_setup_key_and_sig, ecdsa_setup_key_and_sig, esvcpk_common_setup_args, seed_from_str,
 ///     },
@@ -73,12 +74,13 @@ use crate::{
 /// );
 ///
 /// // Commit args
+/// let messages_wrapped: Vec<WrapBlsFr> = messages.iter().map(|m| WrapBlsFr::from_fr(m)).collect();
 /// let commit_args = HashMap::from([
 ///     (esvcpk_id.clone(), pk.to_api().unwrap()),
 ///     (
 ///         bbs_sd_dncps_id.clone(),
 ///         BbsSdDncpsCommitArgs {
-///             messages: messages.clone(),
+///             messages: messages_wrapped.clone(),
 ///             idxs_to_commit: vec![PK_X_IDX, PK_Y_IDX],
 ///         }
 ///         .to_api()
@@ -91,9 +93,9 @@ use crate::{
 ///     (
 ///         esvcpk_id.clone(),
 ///         ESVCPKProverArgs {
-///             sig,
-///             ecdsa_challenge,
-///             pk,
+///             sig: WrapEcdsaSig::from_signature(&sig),
+///             ecdsa_challenge: SecpFrWrapper::from_fr(&ecdsa_challenge),
+///             pk: WrapSecpAffine::from_affine(&pk),
 ///         }
 ///         .to_api()
 ///         .unwrap(),
@@ -102,7 +104,7 @@ use crate::{
 ///         bbs_sd_dncps_id.clone(),
 ///         BbsSdDncpsProveArgs {
 ///             sig_bls: sig_bls.clone(),
-///             messages: messages.clone(),
+///             messages: messages_wrapped.clone(),
 ///             disclosed_messages: std::collections::BTreeMap::new(),
 ///             context: Some(b"ctx-doc".to_vec()),
 ///             nonce: Some(b"nonce-doc".to_vec()),
@@ -114,7 +116,7 @@ use crate::{
 ///
 /// // Verify args
 /// let verify_args = HashMap::from([
-///     (esvcpk_id.clone(), ESVCPKVerifyArgs { ecdsa_challenge }.to_api().unwrap()),
+///     (esvcpk_id.clone(), ESVCPKVerifyArgs { ecdsa_challenge: SecpFrWrapper::from_fr(&ecdsa_challenge) }.to_api().unwrap()),
 ///     (
 ///         bbs_sd_dncps_id.clone(),
 ///         BbsSdDncpsVerifyArgs {

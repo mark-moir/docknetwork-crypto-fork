@@ -1,11 +1,11 @@
 use ark_bls12_381::{Fr as BlsFr, G1Affine as BlsG1Affine};
-use ark_serialize::{CanonicalDeserialize, CanonicalSerialize};
 use ark_std::UniformRand;
 use rand_core::OsRng;
+use serde::{Deserialize, Serialize};
 
 use crate::{
     error::CCCError,
-    impl_api_roundtrip_ark,
+    impl_api_roundtrip_json,
     implementations::{
         components::{
             bbs_sd_dncps::{BbsSdDncps, BbsSdDncpsCommitment},
@@ -14,7 +14,7 @@ use crate::{
         equalities::extraction_traits::{ExtractCommitment, ExtractCommitmentKey},
     },
     interfaces::{SpecificComposableCommittedComponent, SpecificEqualityOfCommittedValues},
-    types::{api_types::*, ValueAndRandomness},
+    types::{api_types::*, ValueAndRandomness, WrapBlsFr, WrapBlsG1Affine},
     EqualityOfCommittedValues,
 };
 use dock_crypto_utils::{
@@ -22,15 +22,15 @@ use dock_crypto_utils::{
     transcript::{new_merlin_transcript, Transcript},
 };
 
-#[derive(Clone, CanonicalSerialize, CanonicalDeserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct EqualCommittedValuesProof {
-    pub t1: BlsG1Affine,
-    pub t2: BlsG1Affine,
-    pub respv: BlsFr,
-    pub resp1: BlsFr,
-    pub resp2: BlsFr,
+    pub t1: WrapBlsG1Affine,
+    pub t2: WrapBlsG1Affine,
+    pub respv: WrapBlsFr,
+    pub resp1: WrapBlsFr,
+    pub resp2: WrapBlsFr,
 }
-impl_api_roundtrip_ark!(EqualCommittedValuesProof => ApiEqualityProof);
+impl_api_roundtrip_json!(EqualCommittedValuesProof => ApiEqualityProof);
 
 pub struct EqualityByEqualCommittedValuesBlsBls;
 
@@ -44,13 +44,13 @@ fn commit_with_key(key: &PedersenCommitmentKey<BlsG1Affine>, m: &BlsFr, r: &BlsF
 
 impl ExtractCommitment<BlsG1Affine> for BbsSdDncpsCommitment {
     fn extract_commitment(&self) -> BlsG1Affine {
-        self.0
+        self.0.to_affine()
     }
 }
 
 impl ExtractCommitment<BlsG1Affine> for RangeCheckBppCommitment {
     fn extract_commitment(&self) -> BlsG1Affine {
-        self.0
+        self.0.to_affine()
     }
 }
 
@@ -77,8 +77,8 @@ fn build_transcript_and_get_challenge(
 fn prove_internal(
     setup_1: &impl ExtractCommitmentKey<PedersenCommitmentKey<BlsG1Affine>>,
     setup_2: &impl ExtractCommitmentKey<PedersenCommitmentKey<BlsG1Affine>>,
-    vr_1: &ValueAndRandomness<BlsFr, BlsFr>,
-    vr_2: &ValueAndRandomness<BlsFr, BlsFr>,
+    vr_1: &ValueAndRandomness<WrapBlsFr, WrapBlsFr>,
+    vr_2: &ValueAndRandomness<WrapBlsFr, WrapBlsFr>,
     commitment_1: &impl ExtractCommitment<BlsG1Affine>,
     commitment_2: &impl ExtractCommitment<BlsG1Affine>,
 ) -> crate::CCCResult<EqualCommittedValuesProof> {
@@ -86,11 +86,11 @@ fn prove_internal(
     let key_1 = setup_1.extract_commitment_key();
     let key_2 = setup_2.extract_commitment_key();
 
-    let value = vr_1.value;
+    let value = vr_1.value.to_fr();
 
     // Get the random values used to create the provided commitments (i.e., their openings)
-    let open1 = vr_1.randomness;
-    let open2 = vr_2.randomness;
+    let open1 = vr_1.randomness.to_fr();
+    let open2 = vr_2.randomness.to_fr();
 
     // NOTE: we could assert that vr_1.value == vr_2.value and that the commitments are correctly
     // generated from the values and randomness, i.e., that the following equations hold.
@@ -127,11 +127,11 @@ fn prove_internal(
     let resp2 = r2 + c * open2;
 
     Ok(EqualCommittedValuesProof {
-        t1,
-        t2,
-        respv,
-        resp1,
-        resp2,
+        t1: WrapBlsG1Affine::from_affine(&t1),
+        t2: WrapBlsG1Affine::from_affine(&t2),
+        respv: WrapBlsFr::from_fr(&respv),
+        resp1: WrapBlsFr::from_fr(&resp1),
+        resp2: WrapBlsFr::from_fr(&resp2),
     })
 }
 
@@ -150,15 +150,15 @@ fn verify_internal(
         &key_2,
         &commitment_1.extract_commitment(),
         &commitment_2.extract_commitment(),
-        &proof.t1,
-        &proof.t2,
+        &proof.t1.to_affine(),
+        &proof.t2.to_affine(),
     );
 
     let comm1 = commitment_1.extract_commitment();
     let comm2 = commitment_2.extract_commitment();
 
     // lhs = g1^rv.h1^r1
-    let lhs1 = proof.t1;
+    let lhs1 = proof.t1.to_affine();
 
     // rhs = g1^respv . h1^resp1 / comm1 ^ c
     //     = g1^respv . h1^resp1 / (g1^(value*c) . h1^(open1*c))
@@ -166,7 +166,9 @@ fn verify_internal(
     //     = g1^(rv + (c*value) - (value*c)) . h1^(r1 + (c*open1) - (open1*c))
     //     = g1^rv . h1^r1
     //     = lhs
-    let rhs1 = key_1.commit_as_projective(&proof.respv, &proof.resp1) - comm1 * c;
+    let respv = proof.respv.to_fr();
+    let resp1 = proof.resp1.to_fr();
+    let rhs1 = key_1.commit_as_projective(&respv, &resp1) - comm1 * c;
     if lhs1 != rhs1 {
         return Err(CCCError::General(
             "equal commitment proof failed for first commitment".to_string(),
@@ -175,8 +177,9 @@ fn verify_internal(
 
     // Similar reasoning to above holds for t2.  Note that both use the same value of respv, so if
     // both checks pass, the two committed values must be equal.
-    let lhs2 = proof.t2;
-    let rhs2 = key_2.commit_as_projective(&proof.respv, &proof.resp2) - comm2 * c;
+    let lhs2 = proof.t2.to_affine();
+    let resp2 = proof.resp2.to_fr();
+    let rhs2 = key_2.commit_as_projective(&respv, &resp2) - comm2 * c;
     if lhs2 != rhs2 {
         return Err(CCCError::General(
             "equal commitment proof failed for second commitment".to_string(),
@@ -185,22 +188,21 @@ fn verify_internal(
     Ok(())
 }
 
-impl<CK1, CK2> SpecificEqualityOfCommittedValues<CK1, CK2>
-    for EqualityByEqualCommittedValuesBlsBls
+impl<CK1, CK2> SpecificEqualityOfCommittedValues<CK1, CK2> for EqualityByEqualCommittedValuesBlsBls
 where
-    CK1: SpecificComposableCommittedComponent<ValueType = BlsFr, RandomnessType = BlsFr>,
-    CK2: SpecificComposableCommittedComponent<ValueType = BlsFr, RandomnessType = BlsFr>,
+    CK1: SpecificComposableCommittedComponent<ValueType = WrapBlsFr, RandomnessType = WrapBlsFr>,
+    CK2: SpecificComposableCommittedComponent<ValueType = WrapBlsFr, RandomnessType = WrapBlsFr>,
     CK1::CommonSetup: ExtractCommitmentKey<PedersenCommitmentKey<BlsG1Affine>>,
     CK2::CommonSetup: ExtractCommitmentKey<PedersenCommitmentKey<BlsG1Affine>>,
-    CK1::CommitmentType: ExtractCommitment<BlsG1Affine> + CanonicalDeserialize + CanonicalSerialize,
-    CK2::CommitmentType: ExtractCommitment<BlsG1Affine> + CanonicalDeserialize + CanonicalSerialize,
+    CK1::CommitmentType: ExtractCommitment<BlsG1Affine>,
+    CK2::CommitmentType: ExtractCommitment<BlsG1Affine>,
 {
     type Proof = EqualCommittedValuesProof;
     fn prove(
         setup_1: &CK1::CommonSetup,
         setup_2: &CK2::CommonSetup,
-        vr_1: &ValueAndRandomness<BlsFr, BlsFr>,
-        vr_2: &ValueAndRandomness<BlsFr, BlsFr>,
+        vr_1: &ValueAndRandomness<WrapBlsFr, WrapBlsFr>,
+        vr_2: &ValueAndRandomness<WrapBlsFr, WrapBlsFr>,
         commitment_1: &CK1::CommitmentType,
         commitment_2: &CK2::CommitmentType,
     ) -> crate::CCCResult<EqualCommittedValuesProof> {

@@ -4,6 +4,7 @@ use ark_serialize::{CanonicalDeserialize, CanonicalSerialize};
 use ark_std::{vec::Vec, UniformRand};
 use blake2::Blake2b512;
 use rand_core::OsRng;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 use bulletproofs_plus_plus::{
@@ -13,23 +14,23 @@ use dock_crypto_utils::transcript::{new_merlin_transcript, Transcript};
 
 use crate::{
     error::{CCCError, CCCResult},
-    impl_api_roundtrip_ark,
+    impl_api_roundtrip_ark, impl_api_roundtrip_json,
     implementations::equalities::extraction_traits::ExtractCommitmentKey,
     interfaces::SpecificComposableCommittedComponent,
-    types::{api_types::*, ValueAndRandomness},
+    types::{api_types::*, ValueAndRandomness, WrapBlsFr, WrapBlsG1Affine},
     ComposableCommittedComponent,
 };
 
 /// Common setup arguments: number of bits and a transcript label. Base is fixed to 2.
-#[derive(Clone, CanonicalDeserialize, CanonicalSerialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct RangeCheckBppCommonSetupArgs {
     pub num_bits: u16,
     pub label: Vec<u8>,
 }
-impl_api_roundtrip_ark!(RangeCheckBppCommonSetupArgs => ApiCommonSetupArgs);
+impl_api_roundtrip_json!(RangeCheckBppCommonSetupArgs => ApiCommonSetupArgs);
 
 /// Common setup stores the generated Bulletproofs++ parameters and the label.
-#[derive(Clone, CanonicalDeserialize, CanonicalSerialize)]
+#[derive(Clone, CanonicalSerialize, CanonicalDeserialize)]
 pub struct RangeCheckBppCommonSetup {
     pub params: SetupParams<BlsG1Affine>,
     pub num_bits: u16,
@@ -50,29 +51,29 @@ impl ExtractCommitmentKey<dock_crypto_utils::commitment::PedersenCommitmentKey<B
     }
 }
 
-#[derive(Clone, CanonicalDeserialize, CanonicalSerialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct RangeCheckBppCommitArgs {
-    pub value: BlsFr,
+    pub value: WrapBlsFr,
 }
-impl_api_roundtrip_ark!(RangeCheckBppCommitArgs => ApiCommitArgs);
+impl_api_roundtrip_json!(RangeCheckBppCommitArgs => ApiCommitArgs);
 
-pub type ValueAndRandomnessBls = ValueAndRandomness<BlsFr, BlsFr>;
+pub type ValueAndRandomnessBls = ValueAndRandomness<WrapBlsFr, WrapBlsFr>;
 
-#[derive(Clone, CanonicalDeserialize, CanonicalSerialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct RangeCheckBppProveArgs {
     pub min: u64,
     pub max: u64,
     pub transcript_label: Option<Vec<u8>>,
 }
-impl_api_roundtrip_ark!(RangeCheckBppProveArgs => ApiProveArgs);
+impl_api_roundtrip_json!(RangeCheckBppProveArgs => ApiProveArgs);
 
-#[derive(Clone, CanonicalDeserialize, CanonicalSerialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct RangeCheckBppVerifyArgs {
     pub min: u64,
     pub max: u64,
     pub transcript_label: Option<Vec<u8>>,
 }
-impl_api_roundtrip_ark!(RangeCheckBppVerifyArgs => ApiVerifyArgs);
+impl_api_roundtrip_json!(RangeCheckBppVerifyArgs => ApiVerifyArgs);
 
 #[derive(Clone, CanonicalDeserialize, CanonicalSerialize)]
 pub struct RangeCheckBppProof {
@@ -80,18 +81,19 @@ pub struct RangeCheckBppProof {
 }
 impl_api_roundtrip_ark!(RangeCheckBppProof => ApiComponentProof);
 
-#[derive(Clone, Debug, CanonicalDeserialize, CanonicalSerialize, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct RangeCheckBppCommitmentHandle;
-impl_api_roundtrip_ark!(RangeCheckBppCommitmentHandle => ApiCommitmentHandle);
+impl_api_roundtrip_json!(RangeCheckBppCommitmentHandle => ApiCommitmentHandle);
 
-#[derive(Clone, Debug, CanonicalDeserialize, CanonicalSerialize, PartialEq, Eq)]
-pub struct RangeCheckBppCommitment(pub BlsG1Affine);
-impl_api_roundtrip_ark!(RangeCheckBppCommitment => ApiCommitment);
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RangeCheckBppCommitment(pub WrapBlsG1Affine);
+impl_api_roundtrip_json!(RangeCheckBppCommitment => ApiCommitment);
 
 pub struct RangeCheckBpp;
 
-fn blsfr_to_u64(v: &BlsFr) -> CCCResult<u64> {
-    let bigint = v.into_bigint();
+fn blsfr_to_u64(v: &WrapBlsFr) -> CCCResult<u64> {
+    let fr = v.to_fr();
+    let bigint = fr.into_bigint();
     let limbs = bigint.as_ref();
     if limbs.is_empty() {
         return Err(CCCError::General("unexpected zero limbs".into()));
@@ -125,8 +127,8 @@ impl RangeCheckBpp {
 }
 
 impl SpecificComposableCommittedComponent for RangeCheckBpp {
-    type ValueType = BlsFr;
-    type RandomnessType = BlsFr;
+    type ValueType = WrapBlsFr;
+    type RandomnessType = WrapBlsFr;
     type CommitmentType = RangeCheckBppCommitment;
     type CommonSetupArgs = RangeCheckBppCommonSetupArgs;
     type CommonSetup = RangeCheckBppCommonSetup;
@@ -169,13 +171,13 @@ impl SpecificComposableCommittedComponent for RangeCheckBpp {
             RangeCheckBppCommitmentHandle,
             ValueAndRandomness {
                 value: args.value,
-                randomness: r0,
+                randomness: WrapBlsFr::from_fr(&r0),
             },
         );
         let mut commitments = HashMap::new();
         commitments.insert(
             RangeCheckBppCommitmentHandle,
-            RangeCheckBppCommitment(commitment),
+            RangeCheckBppCommitment(WrapBlsG1Affine::from_affine(&commitment)),
         );
         Ok((values, commitments))
     }
@@ -197,7 +199,7 @@ impl SpecificComposableCommittedComponent for RangeCheckBpp {
             return Err(CCCError::General("value is outside supplied bounds".into()));
         }
 
-        let randomness = vec![vr.randomness, BlsFr::rand(&mut OsRng)];
+        let randomness = vec![vr.randomness.to_fr(), BlsFr::rand(&mut OsRng)];
 
         let label_owned = args
             .transcript_label
@@ -238,7 +240,7 @@ impl SpecificComposableCommittedComponent for RangeCheckBpp {
             .get_commitments_to_values_given_g(vec![(args.min, args.max)], &setup.params.G)
             .map_err(|e| CCCError::General(format!("commitment derivation failed: {:?}", e)))?;
         // Use the first commitment (constructed with randomness supplied as first entry) to match the provided commitment.
-        if c_and_c_alt[0].0 != comm.0 {
+        if WrapBlsG1Affine::from_affine(&c_and_c_alt[0].0) != comm.0 {
             return Err(CCCError::General(
                 "commitment mismatch between proof and provided commitment".into(),
             ));

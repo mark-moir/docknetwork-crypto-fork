@@ -3,8 +3,18 @@ pub use api_types::*;
 pub mod error;
 pub use error::*;
 
+// Re-export serde-based wrapper types organized by external dependency/curve.
+pub mod wrappers_bls12_381;
+pub mod wrappers_tom256;
+pub mod wrappers_secp256r1;
+pub mod wrappers_other;
+
+pub use wrappers_bls12_381::*;
+pub use wrappers_tom256::*;
+pub use wrappers_secp256r1::*;
+pub use wrappers_other::*;
+
 // ------------------------------------------------------------------------------
-use ark_serialize::{CanonicalDeserialize, CanonicalSerialize};
 use ark_std::fmt::{Debug, Formatter, Result as FmtResult};
 
 // ------------------------------------------------------------------------------
@@ -13,22 +23,19 @@ use serde::{Deserialize, Serialize};
 use std::str;
 // ------------------------------------------------------------------------------
 
-pub trait CCCTraits: Clone {}
-impl<T: Clone> CCCTraits for T {}
-
-#[derive(Clone, CanonicalDeserialize, CanonicalSerialize)]
-pub struct ValueAndRandomness<
-    Vtype: Clone + CanonicalDeserialize + CanonicalSerialize,
-    Rtype: Clone + CanonicalDeserialize + CanonicalSerialize,
-> {
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(
+    bound = "Vtype: Serialize + for<'a> Deserialize<'a>, Rtype: Serialize + for<'a> Deserialize<'a>"
+)]
+pub struct ValueAndRandomness<Vtype, Rtype> {
     pub value: Vtype,
     pub randomness: Rtype,
 }
 
 impl<Vtype, Rtype> Debug for ValueAndRandomness<Vtype, Rtype>
 where
-    Vtype: Clone + CanonicalDeserialize + CanonicalSerialize,
-    Rtype: Clone + CanonicalDeserialize + CanonicalSerialize,
+    Vtype: Clone,
+    Rtype: Clone,
 {
     fn fmt(&self, f: &mut Formatter<'_>) -> FmtResult {
         // We don't require Vtype/Rtype: Debug, so we don't print their contents.
@@ -37,24 +44,6 @@ where
             .field("randomness", &"<randomness>")
             .finish()
     }
-}
-
-#[derive(Clone)]
-pub struct RandomnessAndCommitment<R, C> {
-    pub randomness: R,
-    pub cmtmt: C,
-}
-
-pub trait CccTryFrom<T>: Sized {
-    fn ccc_try_from(value: T) -> CCCResult<Self>;
-}
-
-pub fn to_api<FROM, API: CccTryFrom<FROM>>(from: FROM) -> CCCResult<API> {
-    API::ccc_try_from(from)
-}
-
-pub fn from_api<API, TO: CccTryFrom<API>>(api: API) -> CCCResult<TO> {
-    TO::ccc_try_from(api)
 }
 
 // ------------------------------------------------------------------------------
@@ -70,6 +59,8 @@ pub fn from_opaque_json<T: for<'de> Deserialize<'de>>(s: &str) -> CCCResult<T> {
 }
 
 // ------------------------------------------------------------------------------
+
+use ark_serialize::{CanonicalDeserialize, CanonicalSerialize};
 
 pub fn to_opaque_ark<T: CanonicalSerialize>(t: &T) -> CCCResult<String> {
     let s = ark_serialize(t)?;
@@ -120,6 +111,8 @@ fn ark_deserialize<T: CanonicalDeserialize>(s: &[u8]) -> CCCResult<T> {
 // ------------------------------------------------------------------------------
 
 pub type OpaqueMaterial = String;
+
+// ------------------------------------------------------------------------------
 
 /// Implements a `Debug` instance for a tuple struct wrapping `OpaqueMaterial`,
 /// showing the wrapper name and a short preview of the underlying string.

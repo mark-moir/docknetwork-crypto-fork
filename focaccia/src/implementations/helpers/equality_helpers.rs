@@ -1,6 +1,12 @@
+use ark_ec::AffineRepr;
+use ark_serialize::CanonicalSerialize;
 use crate::{
     implementations::ccc_graph::EqualitySpec, types::api_types::*, CCCError, CCCGraph, CCCResult,
     EqualityOfCommittedValues,
+};
+use dock_crypto_utils::{
+    commitment::PedersenCommitmentKey,
+    transcript::{new_merlin_transcript, Transcript},
 };
 use std::collections::HashMap;
 
@@ -204,4 +210,30 @@ pub fn verify_equality_proofs_for_graph_by_label(
         verify_one_edge(common_setups, commitments_for_verifier, spec, proof)?;
     }
     Ok(())
+}
+
+/// This function provides a general way of complying with the requirement stated in the
+/// documentation for ProofLargeWitness.new and ProofLargeWitness.verify (in eq_across_groups).
+// That documentation says says: "This does not include the commitments, commitment key or any
+// public parameters into the transcript.  The caller should ensure that they have been added
+// before."
+pub fn init_eq_prover<
+    C1: Clone + CanonicalSerialize + AffineRepr,
+    C2: Clone + CanonicalSerialize + AffineRepr,
+    AdditionalPublicSetup: Clone + CanonicalSerialize,
+>(
+    commitment_key_group_1: &PedersenCommitmentKey<C1>,
+    commitment_key_group_2: &PedersenCommitmentKey<C2>,
+    additional_public_setup: &AdditionalPublicSetup,
+    comm_group_1: &C1,
+    comm_group_2: &C2,
+) -> impl Transcript + Clone {
+    let mut transcript = new_merlin_transcript(b"eq_transcript");
+    transcript.append(b"commitment_key_group_1", commitment_key_group_1);
+    transcript.append(b"commitment_key_group_2", commitment_key_group_2);
+    transcript.append(b"additional_public_setup", additional_public_setup);
+    transcript.append(b"commitment_group_1", comm_group_1);
+    transcript.append(b"commitment_group_2", comm_group_2);
+
+    transcript
 }

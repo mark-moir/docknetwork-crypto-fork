@@ -9,6 +9,7 @@ mod self_contained_tests {
     // for an equlivalent test using utility functions, as well as other tests below it that also use them).
     #[test]
     fn bbs_sd_dncps_disclose_one_integer_self_contained() {
+        use foccacia::types::WrapBlsFr;
         use rand_core::OsRng;
         use std::collections::{BTreeMap, HashMap};
 
@@ -116,9 +117,12 @@ mod self_contained_tests {
         )
         .unwrap();
 
+        let messages_wrapped: Vec<WrapBlsFr> =
+            messages.iter().map(|m| WrapBlsFr::from_fr(m)).collect();
+
         // Commit to all messages (optional for disclose-only proof)
         let commit_args = BbsSdDncpsCommitArgs {
-            messages: messages.clone(),
+            messages: messages_wrapped.clone(),
             idxs_to_commit: Vec::new(),
         }
         .to_api()
@@ -130,8 +134,8 @@ mod self_contained_tests {
         // Prove with selective disclose of the integer attribute
         let prove_args = BbsSdDncpsProveArgs {
             sig_bls: sig_bls.clone(),
-            messages: messages.clone(),
-            disclosed_messages: BTreeMap::from([(INT_IDX, messages[INT_IDX])]),
+            messages: messages_wrapped.clone(),
+            disclosed_messages: BTreeMap::from([(INT_IDX, WrapBlsFr::from_fr(&messages[INT_IDX]))]),
             context: None,
             nonce: None,
         }
@@ -150,7 +154,7 @@ mod self_contained_tests {
         // Verify and assert the disclosed attribute matches
         let verify_args = BbsSdDncpsVerifyArgs {
             bls_public_key: bls_public_key.clone(),
-            disclosed_messages: BTreeMap::from([(INT_IDX, int_value)]),
+            disclosed_messages: BTreeMap::from([(INT_IDX, WrapBlsFr::from_fr(&int_value))]),
             context: None,
             nonce: None,
         }
@@ -167,7 +171,7 @@ mod self_contained_tests {
                 .get(&INT_IDX)
                 .copied()
                 .unwrap(),
-            int_value
+            WrapBlsFr::from_fr(&int_value)
         );
 
         graph
@@ -197,7 +201,7 @@ mod tests {
             },
             registry::{RegisteredComponent, RegisteredEquality},
         },
-        types::api_types::*,
+        types::{api_types::*, WrapBlsFr},
         utils::test_support::*,
         CCCGraphCreator,
     };
@@ -244,7 +248,7 @@ mod tests {
                 BBS_SD_DNCPS_INTEGER_ATTRIBUTE_IDX
             )
             .unwrap(),
-            Some(int_value)
+            Some(WrapBlsFr::from_fr(&int_value))
         );
 
         // Perform all steps, expecting all to succeed
@@ -405,14 +409,14 @@ mod tests {
 
     #[test]
     fn bbs_sd_dncps_value_with_device_binding_and_range_check_happy_path() {
-        let v = BlsFr::from(42u64);
+        let v = WrapBlsFr::from_fr(&BlsFr::from(42u64));
         run_graph_bundle(&build_range_graph_bundle(v, v, "range_example_ok")).unwrap();
     }
 
     #[test]
     fn bbs_sd_dncps_value_with_device_binding_and_range_check_value_out_of_range_equal() {
-        let override_value = BlsFr::from(142u64); // Out of range, equal to range_value
-        let range_value = BlsFr::from(142u64);
+        let override_value = WrapBlsFr::from_fr(&BlsFr::from(142u64)); // Out of range, equal to range_value
+        let range_value = WrapBlsFr::from_fr(&BlsFr::from(142u64));
         let err = run_graph_bundle(&build_range_graph_bundle(
             override_value,
             range_value,
@@ -428,8 +432,8 @@ mod tests {
 
     #[test]
     fn bbs_sd_dncps_value_with_device_binding_and_range_check_value_out_of_range_not_equal() {
-        let override_value = BlsFr::from(142u64); // Out of range, not equal to range_value
-        let range_value = BlsFr::from(42u64);
+        let override_value = WrapBlsFr::from_fr(&BlsFr::from(142u64)); // Out of range, not equal to range_value
+        let range_value = WrapBlsFr::from_fr(&BlsFr::from(42u64));
         let err = run_graph_bundle(&build_range_graph_bundle(
             override_value,
             range_value,

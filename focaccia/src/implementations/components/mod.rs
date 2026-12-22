@@ -48,28 +48,65 @@ macro_rules! impl_api_roundtrip_json {
     };
 }
 
-use ark_serialize::{CanonicalDeserialize, CanonicalSerialize};
+use crate::types::{
+    api_types::{ApiValueAndRandomness, FromApi, ToApi},
+    from_opaque_ark, from_opaque_json, to_opaque_ark, to_opaque_json, ValueAndRandomness,
+    WrapBlsFr, WrapSecpFr, WrapTom256Fr,
+};
+use ark_bls12_381::Fr as BlsFr;
 
-impl<V, R> crate::types::api_types::ToApi<crate::ApiValueAndRandomness>
-    for crate::ValueAndRandomness<V, R>
-where
-    V: Clone + CanonicalSerialize + CanonicalDeserialize,
-    R: Clone + CanonicalSerialize + CanonicalDeserialize,
-{
-    fn to_api(self) -> crate::error::CCCResult<crate::ApiValueAndRandomness> {
-        Ok(crate::ApiValueAndRandomness(crate::types::to_opaque_ark(
-            &self,
-        )?))
+// Implement ToApi/FromApi for ValueAndRandomness<BlsFr, BlsFr> (uses ark serialization of tuple)
+impl ToApi<ApiValueAndRandomness> for ValueAndRandomness<BlsFr, BlsFr> {
+    fn to_api(self) -> crate::error::CCCResult<ApiValueAndRandomness> {
+        // Serialize as a tuple since ValueAndRandomness doesn't implement CanonicalSerialize
+        let tuple = (self.value, self.randomness);
+        Ok(ApiValueAndRandomness(to_opaque_ark(&tuple)?))
     }
 }
 
-impl<V, R> crate::types::api_types::FromApi<crate::ApiValueAndRandomness>
-    for crate::ValueAndRandomness<V, R>
-where
-    V: Clone + CanonicalSerialize + CanonicalDeserialize,
-    R: Clone + CanonicalSerialize + CanonicalDeserialize,
-{
-    fn from_api(api: crate::ApiValueAndRandomness) -> crate::error::CCCResult<Self> {
-        crate::types::from_opaque_ark(&api.0)
+impl FromApi<ApiValueAndRandomness> for ValueAndRandomness<BlsFr, BlsFr> {
+    fn from_api(api: ApiValueAndRandomness) -> crate::error::CCCResult<Self> {
+        let (value, randomness): (BlsFr, BlsFr) = from_opaque_ark(&api.0)?;
+        Ok(ValueAndRandomness { value, randomness })
     }
 }
+
+// Implement ToApi/FromApi for ValueAndRandomness<WrapBlsFr, WrapBlsFr>
+impl ToApi<ApiValueAndRandomness> for ValueAndRandomness<WrapBlsFr, WrapBlsFr> {
+    fn to_api(self) -> crate::error::CCCResult<ApiValueAndRandomness> {
+        Ok(ApiValueAndRandomness(to_opaque_json(&self)?))
+    }
+}
+
+impl FromApi<ApiValueAndRandomness> for ValueAndRandomness<WrapBlsFr, WrapBlsFr> {
+    fn from_api(api: ApiValueAndRandomness) -> crate::error::CCCResult<Self> {
+        from_opaque_json(&api.0)
+    }
+}
+
+// Implement ToApi/FromApi for ValueAndRandomness<WrapTom256Fr, WrapTom256Fr>
+impl ToApi<ApiValueAndRandomness> for ValueAndRandomness<WrapTom256Fr, WrapTom256Fr> {
+    fn to_api(self) -> crate::error::CCCResult<ApiValueAndRandomness> {
+        Ok(ApiValueAndRandomness(to_opaque_json(&self)?))
+    }
+}
+
+impl FromApi<ApiValueAndRandomness> for ValueAndRandomness<WrapTom256Fr, WrapTom256Fr> {
+    fn from_api(api: ApiValueAndRandomness) -> crate::error::CCCResult<Self> {
+        from_opaque_json(&api.0)
+    }
+}
+
+// Implement ToApi/FromApi for ValueAndRandomness<WrapSecpFr, WrapSecpFr>
+impl ToApi<ApiValueAndRandomness> for ValueAndRandomness<WrapSecpFr, WrapSecpFr> {
+    fn to_api(self) -> crate::error::CCCResult<ApiValueAndRandomness> {
+        Ok(ApiValueAndRandomness(to_opaque_json(&self)?))
+    }
+}
+
+impl FromApi<ApiValueAndRandomness> for ValueAndRandomness<WrapSecpFr, WrapSecpFr> {
+    fn from_api(api: ApiValueAndRandomness) -> crate::error::CCCResult<Self> {
+        from_opaque_json(&api.0)
+    }
+}
+

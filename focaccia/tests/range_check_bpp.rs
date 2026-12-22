@@ -7,7 +7,7 @@ use focaccia::{
         },
         registry::RegisteredComponent,
     },
-    types::api_types::*,
+    types::{api_types::*, WrapBlsFr},
     CCCGraph, CCCResult,
 };
 use std::collections::HashMap;
@@ -33,7 +33,7 @@ fn range_check_bpp_happy_path() -> CCCResult<()> {
     let (graph, range_id, setup_args) = build_basic_graph();
 
     let commit_args = RangeCheckBppCommitArgs {
-        value: BlsFr::from(42u64),
+        value: WrapBlsFr::from_fr(&BlsFr::from(42u64)),
     }
     .to_api()?;
     let mut commit_map = HashMap::new();
@@ -73,7 +73,7 @@ fn range_check_bpp_out_of_range_fails() {
     let (graph, range_id, setup_args) = build_basic_graph();
 
     let commit_args = RangeCheckBppCommitArgs {
-        value: BlsFr::from(150u64),
+        value: WrapBlsFr::from_fr(&BlsFr::from(150u64)),
     }
     .to_api()
     .unwrap();

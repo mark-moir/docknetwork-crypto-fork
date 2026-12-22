@@ -1,14 +1,12 @@
-use ark_bls12_381::{Fr as BlsFr, G1Affine as BlsG1Affine};
+use ark_bls12_381::G1Affine as BlsG1Affine;
 use ark_serialize::{CanonicalDeserialize, CanonicalSerialize};
 use ark_std::rand::{rngs::StdRng, SeedableRng};
 use bulletproofs_plus_plus::prelude::SetupParams as BppSetupParams;
-use equality_across_groups::{
-    eq_across_groups::ProofLargeWitness,
-    tom256::{Affine as Tom256Affine, Fr as Tom256Fr},
-};
+use equality_across_groups::{eq_across_groups::ProofLargeWitness, tom256::Affine as Tom256Affine};
 use std::collections::HashMap;
 
 use crate::{
+    equality_helpers::init_eq_prover,
     impl_api_roundtrip_ark,
     implementations::components::{
         bbs_sd_dncps::{
@@ -19,7 +17,6 @@ use crate::{
             EcdsaSignCommittedPublicKey,
         },
     },
-    init_eq_prover,
     interfaces::SpecificEqualityOfCommittedValues,
     types::api_types::*,
     CCCError, CCCResult, EqualityOfCommittedValues, ValueAndRandomness,
@@ -54,8 +51,14 @@ impl SpecificEqualityOfCommittedValues<EcdsaSignCommittedPublicKey, BbsSdDncps> 
     fn prove(
         ecdcpk_common_setup: &ESVCPKCommonSetup,
         bbs_sd_dncps_common_setup: &BbsSdDncpsCommonSetup,
-        value_and_randomness_1: &ValueAndRandomness<Tom256Fr, Tom256Fr>,
-        value_and_randomness_2: &ValueAndRandomness<BlsFr, BlsFr>,
+        value_and_randomness_1: &ValueAndRandomness<
+            crate::WrapTom256Fr,
+            crate::WrapTom256Fr,
+        >,
+        value_and_randomness_2: &ValueAndRandomness<
+            crate::WrapBlsFr,
+            crate::WrapBlsFr,
+        >,
         commitment_1: &ESVCPKCommitment,
         commitment_2: &BbsSdDncpsCommitment,
     ) -> CCCResult<EqualityTomBlsProofType> {
@@ -66,23 +69,27 @@ impl SpecificEqualityOfCommittedValues<EcdsaSignCommittedPublicKey, BbsSdDncps> 
             // which this is based does not include the base_for_bpp_proofs.  We do, to
             // be on the safe side.
             &BppSetup {
-                bpp_setup_params: ecdcpk_common_setup.bpp_setup_params.clone(),
+                bpp_setup_params: ecdcpk_common_setup
+                    .bpp_setup_params
+                    .to_setup_params::<Tom256Affine>(),
                 base_for_bpp_proofs: ecdcpk_common_setup.base_for_bpp_proofs,
             },
-            &commitment_1.0,
-            &commitment_2.0,
+            &commitment_1.0.to_affine(),
+            &commitment_2.0.to_affine(),
         );
         let mut rng = StdRng::from_entropy();
 
         let proof = EqualityTomBlsProofType::new(
             &mut rng,
-            &value_and_randomness_1.value,
-            value_and_randomness_1.randomness,
-            value_and_randomness_2.randomness,
+            &value_and_randomness_1.value.to_tom256_fr(),
+            value_and_randomness_1.randomness.to_tom256_fr(),
+            value_and_randomness_2.randomness.to_fr(),
             &ecdcpk_common_setup.comm_key_tom,
             &bbs_sd_dncps_common_setup.comm_key,
             ecdcpk_common_setup.base_for_bpp_proofs,
-            ecdcpk_common_setup.bpp_setup_params.clone(),
+            ecdcpk_common_setup
+                .bpp_setup_params
+                .to_setup_params::<Tom256Affine>(),
             &mut transcript,
         )
         .map_err(|e| CCCError::General(format!("failed to build equality proof: {e:?}")))?;
@@ -99,20 +106,24 @@ impl SpecificEqualityOfCommittedValues<EcdsaSignCommittedPublicKey, BbsSdDncps> 
             &ecdcpk_common_setup.comm_key_tom,
             &bbs_sd_dncps_common_setup.comm_key,
             &BppSetup {
-                bpp_setup_params: ecdcpk_common_setup.bpp_setup_params.clone(),
+                bpp_setup_params: ecdcpk_common_setup
+                    .bpp_setup_params
+                    .to_setup_params::<Tom256Affine>(),
                 base_for_bpp_proofs: ecdcpk_common_setup.base_for_bpp_proofs,
             },
-            &commitment_1.0,
-            &commitment_2.0,
+            &commitment_1.0.to_affine(),
+            &commitment_2.0.to_affine(),
         );
 
         eq_proof
             .verify(
-                &commitment_1.0,
-                &commitment_2.0,
+                &commitment_1.0.to_affine(),
+                &commitment_2.0.to_affine(),
                 &ecdcpk_common_setup.comm_key_tom,
                 &bbs_sd_dncps_common_setup.comm_key,
-                &ecdcpk_common_setup.bpp_setup_params.clone(),
+                &ecdcpk_common_setup
+                    .bpp_setup_params
+                    .to_setup_params::<Tom256Affine>(),
                 &mut eq_verifier_transcript,
             )
             .map_err(|e| CCCError::General(format!("failed to verify equality proof: {e:?}`")))?;
@@ -126,14 +137,21 @@ pub struct BppSetup {
     pub bpp_setup_params: BppSetupParams<Tom256Affine>,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn prove_key_component_equals_attribute(
     esvcpk_common_setup: &ESVCPKCommonSetup,
     bbs_sd_dncps_common_setup: &BbsSdDncpsCommonSetup,
     key_component: &ESVCPKCommitmentHandle,
     attribute_index: usize,
-    tom_values: &HashMap<ESVCPKCommitmentHandle, ValueAndRandomness<Tom256Fr, Tom256Fr>>,
+    tom_values: &HashMap<
+        ESVCPKCommitmentHandle,
+        ValueAndRandomness<crate::WrapTom256Fr, crate::WrapTom256Fr>,
+    >,
     tom_commitments: &HashMap<ESVCPKCommitmentHandle, ESVCPKCommitment>,
-    bls_values: &HashMap<BbsSdDncpsCommitmentHandle, ValueAndRandomness<BlsFr, BlsFr>>,
+    bls_values: &HashMap<
+        BbsSdDncpsCommitmentHandle,
+        ValueAndRandomness<crate::WrapBlsFr, crate::WrapBlsFr>,
+    >,
     bls_commitments: &HashMap<BbsSdDncpsCommitmentHandle, BbsSdDncpsCommitment>,
 ) -> CCCResult<EqualityTomBlsProofType> {
     let var_tom = tom_values.get(key_component).ok_or_else(|| {
@@ -214,7 +232,8 @@ pub fn verify_key_component_equals_attribute(
     Ok(())
 }
 
-pub fn equality_by_equal_committed_values_ecdsa_pub_key_bbs_sd_dncps() -> EqualityOfCommittedValues {
+pub fn equality_by_equal_committed_values_ecdsa_pub_key_bbs_sd_dncps() -> EqualityOfCommittedValues
+{
     EqualityOfCommittedValues::from_components_and_equality::<
         EcdsaSignCommittedPublicKey,
         BbsSdDncps,

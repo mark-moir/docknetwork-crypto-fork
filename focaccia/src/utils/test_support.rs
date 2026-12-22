@@ -2,10 +2,11 @@ use rand_core::OsRng;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};
 
+use crate::types::{WrapBlsFr, WrapEcdsaSig, WrapSecpAffine, WrapSecpFr as SecpFrWrapper};
 use ark_bls12_381::{Bls12_381, Fr as BlsFr};
 use ark_ec::{AffineRepr, CurveGroup};
 use ark_ff::One;
-use ark_secp256r1::{Affine, Fq as SecpFq, Fr as SecpFr, Projective, G_GENERATOR_X, G_GENERATOR_Y};
+use ark_secp256r1::{Affine, Fq as SecpFq, Fr, Projective, G_GENERATOR_X, G_GENERATOR_Y};
 use ark_std::{
     rand::{rngs::StdRng, SeedableRng},
     vec::Vec,
@@ -154,8 +155,9 @@ pub fn build_graph_bundle_for_bbs_sd_dncps_with_integer_attr(
     );
 
     // Create arguments for commit step, optionally committing to the integer message
+    let messages_wrapped: Vec<WrapBlsFr> = messages.iter().map(WrapBlsFr::from_fr).collect();
     let commit_args = BbsSdDncpsCommitArgs {
-        messages: messages.clone(),
+        messages: messages_wrapped.clone(),
         idxs_to_commit: match commit_opt {
             CommitOption::Commit => vec![int_idx],
             CommitOption::DoNotCommit => vec![],
@@ -167,8 +169,10 @@ pub fn build_graph_bundle_for_bbs_sd_dncps_with_integer_attr(
     commit_args_map.insert(component_id.clone(), commit_args);
 
     // Create arguments for the prove step, optionally including disclosing the integer message
-    let disclosed_messages = match disclose_opt {
-        DiscloseOption::Disclose => BTreeMap::from([(int_idx, messages[int_idx])]),
+    let disclosed_messages: BTreeMap<_, _> = match disclose_opt {
+        DiscloseOption::Disclose => {
+            BTreeMap::from([(int_idx, WrapBlsFr::from_fr(&messages[int_idx]))])
+        }
         DiscloseOption::DoNotDisclose => BTreeMap::new(),
     };
     let context = Some(format!("ctx-{str}").into_bytes());
@@ -176,7 +180,7 @@ pub fn build_graph_bundle_for_bbs_sd_dncps_with_integer_attr(
 
     let prove_args = BbsSdDncpsProveArgs {
         sig_bls: sig_bls.clone(),
-        messages: messages.clone(),
+        messages: messages_wrapped,
         disclosed_messages: disclosed_messages.clone(),
         context: context.clone(),
         nonce: nonce.clone(),
@@ -189,7 +193,7 @@ pub fn build_graph_bundle_for_bbs_sd_dncps_with_integer_attr(
     // Create arguments for the verify step.
     let verify_args = BbsSdDncpsVerifyArgs {
         bls_public_key,
-        disclosed_messages: disclosed_messages,
+        disclosed_messages,
         context,
         nonce,
     }
@@ -249,7 +253,7 @@ pub fn extract_bbs_sd_dncps_value(
     commitment_openings: &AllApiCommitmentOpenings,
     component_id: &ComponentId,
     idx: usize,
-) -> CCCResult<BlsFr> {
+) -> CCCResult<WrapBlsFr> {
     let commit_return = commitment_openings.get(component_id).ok_or_else(|| {
         CCCError::General(format!(
             "missing commit return for component '{component_id}'"
@@ -261,7 +265,7 @@ pub fn extract_bbs_sd_dncps_value(
             "missing value/randomness for handle {handle:?} in component '{component_id}'"
         ))
     })?;
-    let vr: ValueAndRandomness<BlsFr, BlsFr> =
+    let vr: ValueAndRandomness<WrapBlsFr, WrapBlsFr> =
         ValueAndRandomness::from_api(value_and_randomness_api.clone())?;
     Ok(vr.value)
 }
@@ -271,7 +275,7 @@ pub fn get_value_to_be_verified_as_revealed(
     bundle: &GraphBundleForTest,
     component_id: &ComponentId,
     idx: usize,
-) -> CCCResult<Option<BlsFr>> {
+) -> CCCResult<Option<WrapBlsFr>> {
     let args_api = match bundle.verifier.verify_args.get(component_id) {
         Some(a) => a,
         None => return Ok(None),
@@ -329,8 +333,9 @@ pub fn build_graph_bundle_for_device_binding_example(
         supplied_messages,
     );
 
+    let messages_wrapped: Vec<WrapBlsFr> = messages.iter().map(WrapBlsFr::from_fr).collect();
     let bbs_sd_dncps_commit_args_api: ApiCommitArgs = BbsSdDncpsCommitArgs {
-        messages: messages.clone(),
+        messages: messages_wrapped.clone(),
         idxs_to_commit: vec![pk_x_idx, pk_y_idx],
     }
     .to_api()
@@ -342,9 +347,9 @@ pub fn build_graph_bundle_for_device_binding_example(
     ]);
 
     let esvcpk_prover_args_api = ESVCPKProverArgs {
-        sig,
-        ecdsa_challenge,
-        pk,
+        sig: WrapEcdsaSig::from_signature(&sig),
+        ecdsa_challenge: SecpFrWrapper::from_fr(&ecdsa_challenge),
+        pk: WrapSecpAffine::from_affine(&pk),
     }
     .to_api()
     .unwrap();
@@ -352,7 +357,7 @@ pub fn build_graph_bundle_for_device_binding_example(
     let nonce = Some(format!("test nonce {suffix}").into_bytes());
     let bbs_sd_dncps_prover_args_api = BbsSdDncpsProveArgs {
         sig_bls: sig_bls.clone(),
-        messages: messages.clone(),
+        messages: messages_wrapped,
         disclosed_messages: BTreeMap::new(),
         context: context.clone(),
         nonce: nonce.clone(),
@@ -364,7 +369,11 @@ pub fn build_graph_bundle_for_device_binding_example(
         (bbs_sd_dncps_id.clone(), bbs_sd_dncps_prover_args_api),
     ]);
 
-    let esvcpk_verify_args_api = ESVCPKVerifyArgs { ecdsa_challenge }.to_api().unwrap();
+    let esvcpk_verify_args_api = ESVCPKVerifyArgs {
+        ecdsa_challenge: SecpFrWrapper::from_fr(&ecdsa_challenge),
+    }
+    .to_api()
+    .unwrap();
     let bbs_sd_dncps_verify_args_api = BbsSdDncpsVerifyArgs {
         bls_public_key: bls_public_key.clone(),
         disclosed_messages: BTreeMap::new(),
@@ -405,8 +414,8 @@ pub fn esvcpk_common_setup_args(prefix: &str) -> ESVCPKCommonSetupArgs {
 // range proof.  This enables positive tests in which the values are the same, as required, and
 // negative tests in which they differ.
 pub fn build_range_graph_bundle(
-    override_value: BlsFr,
-    range_value: BlsFr,
+    override_value: WrapBlsFr,
+    range_value: WrapBlsFr,
     suffix: &str,
 ) -> GraphBundleForTest {
     // Build the composed example graph (BBS_SD_DNCPS + device binding + range check).
@@ -467,12 +476,13 @@ pub fn build_range_graph_bundle(
             BBS_SD_DNCPS_ECDSA_PK_X_IDX,
             BBS_SD_DNCPS_ECDSA_PK_Y_IDX,
         )),
-        &[(BBS_SD_DNCPS_INTEGER_ATTRIBUTE_IDX, &override_value)],
+        &[(BBS_SD_DNCPS_INTEGER_ATTRIBUTE_IDX, &override_value.to_fr())],
     );
 
     // Commit args
+    let messages_wrapped: Vec<WrapBlsFr> = messages.iter().map(WrapBlsFr::from_fr).collect();
     let bbs_sd_dncps_commit_args = BbsSdDncpsCommitArgs {
-        messages: messages.clone(),
+        messages: messages_wrapped.clone(),
         idxs_to_commit: vec![
             BBS_SD_DNCPS_ECDSA_PK_X_IDX,
             BBS_SD_DNCPS_ECDSA_PK_Y_IDX,
@@ -498,9 +508,9 @@ pub fn build_range_graph_bundle(
         (
             esvcpk_id.clone(),
             ESVCPKProverArgs {
-                sig,
-                ecdsa_challenge,
-                pk,
+                sig: WrapEcdsaSig::from_signature(&sig),
+                ecdsa_challenge: SecpFrWrapper::from_fr(&ecdsa_challenge),
+                pk: WrapSecpAffine::from_affine(&pk),
             }
             .to_api()
             .unwrap(),
@@ -509,7 +519,7 @@ pub fn build_range_graph_bundle(
             bbs_sd_dncps_id.clone(),
             BbsSdDncpsProveArgs {
                 sig_bls: sig_bls.clone(),
-                messages: messages.clone(),
+                messages: messages_wrapped,
                 disclosed_messages: BTreeMap::new(),
                 context: Some(format!("ctx-{suffix}").into_bytes()),
                 nonce: Some(format!("nonce-{suffix}").into_bytes()),
@@ -533,7 +543,11 @@ pub fn build_range_graph_bundle(
     let verify_args = HashMap::from([
         (
             esvcpk_id,
-            ESVCPKVerifyArgs { ecdsa_challenge }.to_api().unwrap(),
+            ESVCPKVerifyArgs {
+                ecdsa_challenge: SecpFrWrapper::from_fr(&ecdsa_challenge),
+            }
+            .to_api()
+            .unwrap(),
         ),
         (
             bbs_sd_dncps_id,
@@ -711,10 +725,11 @@ pub fn build_merged_for_bbs_sd_dncps_equality(
     )?;
 
     // Decide which value to use on the second graph
-    let override_value = if match_values {
-        value_to_match
+    let override_value_bls = if match_values {
+        value_to_match.to_fr()
     } else {
-        value_to_match + BlsFr::one() // intentionally different
+        let fr = value_to_match.to_fr();
+        fr + BlsFr::one() // intentionally different
     };
 
     // Build second graph inputs, overriding one message
@@ -723,7 +738,7 @@ pub fn build_merged_for_bbs_sd_dncps_equality(
         BBS_SD_DNCPS_ECDSA_PK_X_IDX,
         BBS_SD_DNCPS_ECDSA_PK_Y_IDX,
         bbs_sd_dncps_label_2,
-        &[(BBS_SD_DNCPS_EQUAL_IDX_2, &override_value)],
+        &[(BBS_SD_DNCPS_EQUAL_IDX_2, &override_value_bls)],
     );
     let dnc_component_id_2 = graph_bundle_2
         .graph
@@ -828,17 +843,17 @@ pub fn bbs_sd_dncps_setup_key_and_sig(
     (bls_keypair.public_key.clone(), messages, sig_bls)
 }
 
-pub type EcdsaKeyChallengeAndSig = (Affine, SecpFr, ecdsa::Signature);
+pub type EcdsaKeyChallengeAndSig = (Affine, Fr, ecdsa::Signature);
 
 /// Generate an ECDSA key pair over secp256r1, sign a random challenge,
 /// and return the public key, challenge, and signature.
 pub fn ecdsa_setup_key_and_sig(seed: [u8; 32]) -> EcdsaKeyChallengeAndSig {
     let mut rng = StdRng::from_seed(seed);
     let generator: Projective = Affine::new_unchecked(G_GENERATOR_X, G_GENERATOR_Y).into();
-    let sk = SecpFr::rand(&mut rng);
+    let sk = Fr::rand(&mut rng);
     let pk = (generator * sk).into_affine();
 
-    let message = SecpFr::rand(&mut rng);
+    let message = Fr::rand(&mut rng);
     let sig = ecdsa::Signature::new_prehashed(&mut rng, message, sk);
 
     (pk, message, sig)

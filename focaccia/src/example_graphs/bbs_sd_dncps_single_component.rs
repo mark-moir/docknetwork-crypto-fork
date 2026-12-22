@@ -22,6 +22,7 @@ use crate::{
 ///     },
 ///     implementations::registry::RegisteredComponent,
 ///     types::api_types::ToApi,
+///     types::WrapBlsFr,
 ///     CCCGraphApi,
 /// };
 /// use ark_bls12_381::{Bls12_381, Fr as BlsFr};
@@ -65,16 +66,17 @@ use crate::{
 /// .unwrap();
 ///
 /// // Build API arguments for commit, prove and verify
+/// let messages_wrapped: Vec<WrapBlsFr> = messages.iter().map(|m| WrapBlsFr::from_fr(m)).collect();
 /// let commit_args = BbsSdDncpsCommitArgs {
-///     messages: messages.clone(),
+///     messages: messages_wrapped.clone(),
 ///     idxs_to_commit: vec![],
 /// }
 /// .to_api()
 /// .unwrap();
 /// let prove_args = BbsSdDncpsProveArgs {
 ///     sig_bls: sig.clone(),
-///     messages: messages.clone(),
-///     disclosed_messages: BTreeMap::from([(1usize, messages[1])]),
+///     messages: messages_wrapped.clone(),
+///     disclosed_messages: BTreeMap::from([(1usize, WrapBlsFr::from_fr(&messages[1]))]),
 ///     context: None,
 ///     nonce: None,
 /// }
@@ -82,7 +84,7 @@ use crate::{
 /// .unwrap();
 /// let verify_args = BbsSdDncpsVerifyArgs {
 ///     bls_public_key: keypair.public_key.clone(),
-///     disclosed_messages: BTreeMap::from([(1usize, messages[1])]),
+///     disclosed_messages: BTreeMap::from([(1usize, WrapBlsFr::from_fr(&messages[1]))]),
 ///     context: None,
 ///     nonce: None,
 /// }

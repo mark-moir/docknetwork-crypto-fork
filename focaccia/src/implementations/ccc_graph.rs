@@ -150,7 +150,7 @@ impl CCCGraph {
 
         // Build undirected adjacency from equality specs
         let mut adj: HashMap<&ComponentId, Vec<&ComponentId>> = HashMap::new();
-        for (id, _) in &self.components {
+        for id in self.components.keys() {
             adj.insert(id, vec![]);
         }
         for spec in self.equality_specs.values() {
@@ -287,7 +287,7 @@ impl CCCGraph {
             .filter(|id| id.registered_component_id == label)
             .cloned()
             .collect();
-        matches.sort_by(|a, b| a.label().cmp(&b.label()));
+        matches.sort_by_key(|a| a.label());
         matches
     }
 
@@ -319,7 +319,7 @@ impl CCCGraph {
 
     pub fn names_vec(&self) -> Vec<ComponentId> {
         let mut v: Vec<ComponentId> = self.components.keys().cloned().collect();
-        v.sort_by(|a, b| a.label().cmp(&b.label()));
+        v.sort_by_key(|a| a.label());
         v
     }
 
@@ -424,7 +424,7 @@ impl CCCGraphApi for CCCGraph {
                 }
             })
             .collect();
-        components.sort_by(|a, b| a.id.label().cmp(&b.id.label()));
+        components.sort_by_key(|a| a.id.label());
 
         let mut equalities: Vec<EqualityDescriptor> = self
             .equality_specs
